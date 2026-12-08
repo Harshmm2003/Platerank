@@ -35,6 +35,7 @@ steps = [
     ("Discovery (name matching, cache, quota)", [PY, "tests/discovery_checks.py"]),
     ("Web app backend + Claude helper + map search", [PY, "tests/api_checks.py"]),
     ("AI-readability drafts + no price advice", [PY, "tests/aiso_checks.py"]),
+    ("Automation core (cited lists, names, log, daily email, approve links)", [PY, "tests/automation_checks.py"]),
     ("Old Streamlit app still imports", [PY, "-c", "import ast,sys; ast.parse(open('app.py',encoding='utf-8').read()); print('ok')"]),
 ]
 npm = shutil.which("npm")
