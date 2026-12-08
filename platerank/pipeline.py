@@ -86,6 +86,12 @@ def aliases_of(profile: dict) -> dict:
             | {profile["name"]: profile.get("aliases", [])})
 
 
+def place_words_of(profile: dict) -> set[str]:
+    """Area / neighbourhood / city / nicknames - words that say where a restaurant is, not which one it is."""
+    return {p for p in [profile.get("area"), profile.get("neighbourhood"), profile.get("city"), *(profile.get("area_nicknames") or [])]
+            if p and p.strip()}
+
+
 def available_platforms() -> list[str]:
     import os
     return (["claude"] if llm.has_key() else []) + (["gemini"] if (os.getenv("GOOGLE_API_KEY") or "").strip() else [])
@@ -1201,7 +1207,7 @@ def results(slug: str) -> dict | None:
     domains = Counter(_domain(s["url"]) for r in rows for s in (r.get("sources") or []) if s.get("url"))
     out["why"] = {"ai_says": ai_says(profile, rows),
         "gaps": gaps, "site_gaps": site_gaps, "site_audit": site,
-        "ai_recommends_instead": ai_recommended(rows, [target] + names)[:15],
+        "ai_recommends_instead": ai_recommended(rows, [target] + names, place_words_of(profile))[:15],
         "competitor_frequency": json.loads(competitor_frequency(rows).head(12).to_json(orient="records")),
         "sources_ai_used": [{"domain": d, "answers": k} for d, k in domains.most_common(15)],
         "listings_note": ("SAMPLE listings and mention counts." if is_example else

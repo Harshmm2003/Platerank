@@ -12,7 +12,7 @@ re-spend calls. Every row carries a status the UI shows as a badge:
   FAILED - the platform didn't answer and nothing was saved; Analysis skips these rows
 A failed call is never replaced by a made-up answer.
 """
-import json, os, re, time
+import functools, json, os, re, time
 from pathlib import Path
 from .queries import Query
 from . import llm
@@ -23,6 +23,7 @@ SYSTEM = ("You are a helpful local guide. Recommend 3-4 specific restaurants "
 LIVE, CACHED, DEMO, FAILED = "LIVE", "CACHED", "DEMO", "FAILED"
 
 # ------------------------------------------------------------------ name matching
+@functools.lru_cache(maxsize=4096)     # called for every name x every answer on each results load
 def _norm(text: str) -> str:
     """Lowercase, straight quotes, '&' -> 'and', and accents removed - so 'Café Athena',
     'Cafe Athena' and 'CAFÉ ATHENA' all match (AI answers often drop the accent)."""
