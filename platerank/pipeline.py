@@ -197,6 +197,9 @@ def run(slug: str, runs: int = 1, reuse: bool = True, platforms: list[str] | Non
                                            "by_category": _cat_rates(ok), "partial": bool(categories),
                                            "categories": categories or None, "note": note,
                                            "queries": sorted({r["query"] for r in ok}) if categories else None})
+        _log(slug, "check", (f"Partial re-check ({', '.join(categories)})" if categories else "Check") +
+             f": {counts[LIVE]} fresh, {counts[CACHED]} saved, {counts[FAILED]} no answer - AI named you in {_p(float(me.mention_rate))}",
+             by="PlateRank" if (note or "").startswith("Scheduled") else "owner", categories=categories)
     return meta
 
 
@@ -285,24 +288,42 @@ def improvement(slug: str) -> dict:
 def _mailtos(approvals: dict, restaurant: str) -> dict:
     """'Open in email' links for APPROVED outreach drafts only - the owner picks the recipient and presses send."""
     return {k: content_gen.mailto_link(v["text"], f"Collaboration with {restaurant}")
-            for k, v in approvals.items() if k.startswith("outreach")}
+            for k, v in approvals.items() if k.startswith(("outreach", "pitch_"))}
 
 
 # ------------------------------------------------------------------ owner data
-def save_approval(slug: str, key: str, text: str) -> dict:
-    if key.startswith(("pack_", "reddit_")) and (not text.strip() or content_gen.CONFIRM in text):
+def save_approval(slug: str, key: str, text: str, via: str | None = None) -> dict:
+    if key.startswith(("pack_", "reddit_", "pitch_")) and (not text.strip() or content_gen.CONFIRM in text):
         raise ValueError("Fill in or delete every [OWNER TO CONFIRM] part first - this text is approved only when every fact is confirmed.")
     path = state_dir(slug) / "approved.json"
     data = _read(path, {})
     data[key] = {"at": time.strftime("%Y-%m-%d %H:%M"), "text": text}
     _write(path, data)
+    _log(slug, "approved", f"Approved{' from ' + via if via else ''}: {_titled(key)}", key=key)
     return data
+
+
+def _titled(key: str) -> str:
+    from .automation import title_of
+    return title_of(key)
+
+
+def _log(slug: str, kind: str, text: str, **kw):
+    """One dated line in the action log (automation.py). Never blocks the action itself; the sample keeps no log."""
+    if slug == EXAMPLE_SLUG:
+        return
+    try:
+        from . import automation
+        automation.log_action(slug, kind, text, **kw)
+    except OSError:
+        pass
 
 
 def remove_approval(slug: str, key: str) -> dict:
     path = state_dir(slug) / "approved.json"
     data = _read(path, {})
-    data.pop(key, None)
+    if data.pop(key, None) is not None:
+        _log(slug, "unapproved", f"Approval withdrawn: {_titled(key)}", key=key)
     _write(path, data)
     return data
 
@@ -602,6 +623,8 @@ def set_todo_done(slug: str, item_id: str, done: bool) -> dict:
     data = _read(path, {})
     data[item_id] = bool(done)
     _write(path, data)
+    if done:
+        _log(slug, "todo_done", f"To-do done: {_titled(item_id)}", key=item_id)
     return data
 
 

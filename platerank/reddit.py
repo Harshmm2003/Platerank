@@ -228,6 +228,8 @@ def mark_posted(slug: str, key: str, url: str) -> dict:
     data = load(slug)
     data.setdefault("posted", {})[key] = {"url": url, "at": time.strftime("%Y-%m-%d %H:%M"), "ts": time.time()}
     _save(slug, data)
+    from .pipeline import _log, _titled   # the action log: the owner posted it himself
+    _log(slug, "posted", f"You posted on Reddit: {_titled(key)}", key=key, url=url)
     return data
 
 

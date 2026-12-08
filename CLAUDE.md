@@ -42,6 +42,7 @@ Setup -> Discovery -> Analysis -> 3 Action tracks (Fix Pack / Creators / Value-f
 | `review_agents.py` | Action (owner approval) | Promoter vs Skeptic review of post drafts on one code-built context packet; step-0 fact check, verdict + summary computed by code, cached by hash |
 | `places.py` | Setup | OpenStreetMap restaurant search (dropdown), place details, radius search for competitors; Claude web facts (price level, rating) with sources |
 | `aiso.py` | Action A | AI-readability: reads the real site + robots.txt + llms.txt (free page fetches), then CODE drafts title/meta, visible FAQ, JSON-LD, robots.txt, llms.txt with evidence strength + research notes (`aiso_research.json`). No AI writes markup |
+| `automation.py` | Measurement + Action | Free, offline automation core: "Lists the AI reads" (cited sites ranked, pitch drafts), dated action/job log (`actions.json`), timeline + directional before/after per published fix, daily email preview (7:30/1:30/6:30, NOT sent), signed one-time approve links (`/approve/<token>`: GET shows, POST approves). `tools/daily.py` builds an email; `--schedule` prints Task Scheduler commands |
 | `pipeline.py` | all | The pipeline as functions for the web app: run Discovery, build the results bundle per owner question, approvals, reviews/listings saving |
 | `api.py` | UI backend | FastAPI routes over `pipeline`/`places`; plain-English errors; serves `web/dist` |
 | `web/src/` | UI | React: Home, Setup wizard (find restaurant -> competitors in a radius -> run), Results with 5 owner-question tabs |

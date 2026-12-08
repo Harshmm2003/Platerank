@@ -25,3 +25,7 @@ web/node_modules/
 data/live/*/recheck_log.txt
 data/live/*/site_now.json
 data/live/*/reminders.json
+data/.link_secret
+data/live/*/used_links.json
+data/live/*/digests/
+data/live/*/actions.json

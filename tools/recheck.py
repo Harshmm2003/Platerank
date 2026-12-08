@@ -54,6 +54,8 @@ def main(argv=None, ask=input, interactive=None) -> int:
     ap.add_argument("--note", default=None, help="honest label saved with the result")
     args = ap.parse_args(argv)
     interactive = sys.stdin.isatty() if interactive is None else interactive
+    if args.yes and not interactive and not args.note:   # Task Scheduler: the action log shows PlateRank ran it
+        args.note = "Scheduled re-check - directional"
 
     profile = pipeline.get_profile(args.slug)
     if profile is None or args.slug == pipeline.EXAMPLE_SLUG:
