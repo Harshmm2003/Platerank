@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { AgentReview, AiQuote, Aiso, api, ApiError, CreatorsView, Evidence, Farm, Housekeeping, PeopleSay, pct, PackPiece, Results as R } from "./api";
+import { AgentReview, AiQuote, Aiso, api, ApiError, Cited, CreatorsView, Digest, Evidence, Farm, Housekeeping, PeopleSay, pct, PackPiece, Results as R, Timeline } from "./api";
 import { Badge, BadgeKind, Bar, Button, Card, ErrorNote, EvidenceBadge, Field, inputCls, More, ROUTE_LABEL, SlowBar, SourceLinks, Stat, copy, cx, download } from "./ui";
 import { go } from "./App";
 
@@ -55,9 +55,9 @@ export default function Results({ slug, tab: rawTab }: { slug: string; tab: stri
         tab === "housekeeping" ? <Make r={r} reload={load} /> :
         tab === "social" ? <SocialTab r={r} reload={load} /> :
         tab === "business" ? <BusinessTab r={r} reload={load} /> :
-        tab === "farm" ? <FarmTab r={r} reload={load} /> :
-        tab === "todo" ? <TodoTab r={r} reload={load} /> :
-        tab === "improve" ? <Improve r={r} /> : <RankTab r={r} reload={load} />}
+        tab === "farm" ? <div className="space-y-5"><ListsAiReads r={r} reload={load} /><FarmTab r={r} reload={load} /></div> :
+        tab === "todo" ? <div className="space-y-5"><TodoTab r={r} reload={load} /><DigestPreview r={r} /></div> :
+        tab === "improve" ? <div className="space-y-5"><Improve r={r} /><TimelineCard r={r} /></div> : <RankTab r={r} reload={load} />}
     </div>
   );
 }
@@ -219,7 +219,7 @@ function Why({ r, reload }: { r: R; reload: () => void }) {
           <ul className="mt-3 space-y-1 text-sm">
             {w.ai_recommends_instead.slice(0, 10).map((x) => (
               <li key={x.restaurant} className="flex items-center justify-between gap-2">
-                <span className="truncate">{x.restaurant} <span className="text-stone-400">· {x.answers_naming_it}</span></span>
+                <span className="truncate" title={x.also_written_as?.length ? "Also written as: " + x.also_written_as.join(", ") : undefined}>{x.restaurant} <span className="text-stone-400">· {x.answers_naming_it}</span></span>
                 {!r.is_sample && <Button small kind="ghost" busy={busy === "add" + x.restaurant} onClick={() => addCompetitor(x.restaurant)}>+ track</Button>}
               </li>
             ))}
@@ -457,11 +457,11 @@ function Draft({ r, k, title, kind, text: initial, reload, strict, note, file, o
           ? <Button small title={open.tip} onClick={() => { copy(open.copy); window.open(open.href, "_blank", "noopener"); }}>
               {open.kind === "post" ? "Open on Reddit (text copied)" : "Copy reply + open thread"}</Button>
           : <Button small kind="secondary" disabled title="Approve the draft first - then you post it yourself on Reddit">Open on Reddit</Button>)}
-        {k.startsWith("outreach") && (r.mailto?.[k]
+        {(k.startsWith("outreach") || k.startsWith("pitch_")) && (r.mailto?.[k]
           ? <a href={r.mailto[k]} className="inline-flex items-center rounded-lg bg-brand-600 px-2.5 py-1 text-sm font-medium text-white hover:bg-brand-700">✉ Open in email</a>
           : <Button small kind="secondary" disabled title="Approve the draft first - then it opens in your email app for you to send">✉ Open in email</Button>)}
       </div>
-      <p className="mt-2 text-xs text-stone-400">Approving only records your decision. PlateRank never publishes or sends anything{k.startsWith("outreach") ? " - “Open in email” fills a new message in your own email app; you choose who gets it and press send." : "."}</p>
+      <p className="mt-2 text-xs text-stone-400">Approving only records your decision. PlateRank never publishes or sends anything{k.startsWith("outreach") || k.startsWith("pitch_") ? " - “Open in email” fills a new message in your own email app; you choose who gets it and press send." : "."}</p>
     </Card>
   );
 }
@@ -1235,5 +1235,113 @@ function AgentReviewPanel({ slug, draftKey, currentText, onUseEdit }: { slug: st
         </div>}
       </div>}
     </div>
+  );
+}
+
+
+// ---------------------------------------------------------------- automation core: lists AI reads, timeline, daily email
+/** Websites the AI cited, ranked; list/guide pages that left you out get a pitch draft the owner approves and sends. */
+function ListsAiReads({ r, reload }: { r: R; reload: () => void }) {
+  const [d, setD] = useState<Cited | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { if (!r.is_sample) api.get<Cited>(`/api/restaurants/${r.slug}/cited-sources`).then(setD).catch((e) => setError(e.message)); }, [r.slug, r.is_sample]);
+  if (r.is_sample) return null;
+  return (
+    <Card>
+      <h3 className="font-semibold">Lists the AI reads</h3>
+      <p className="text-sm text-stone-500">Websites the AI cited when it answered your customers' questions, ranked by how often they left you out.
+        Getting onto these lists is likely the biggest lever.</p>
+      <ErrorNote error={error} />
+      {!d ? (!error && <p className="mt-2 text-sm text-stone-400">Loading…</p>) : d.answers === 0 ? <p className="mt-2 text-sm text-stone-500">No saved answers yet - run a check with web search on.</p> : <>
+        <p className="mt-1 text-xs text-stone-400">From {d.basis}. {d.note}</p>
+        <table className="mt-3 w-full text-sm"><thead><tr className="text-left text-xs text-stone-500">
+          <th className="py-1">Website</th><th>What it is</th><th className="text-right">Cited in</th><th className="text-right">Left you out</th><th className="pl-3">Question types</th></tr></thead>
+          <tbody>{d.sites.slice(0, 12).map((s) => (
+            <tr key={s.family} className="border-t border-stone-100 align-top">
+              <td className="py-1 pr-2"><a className="text-sky-700" href={s.pages[0]?.url} target="_blank" rel="noreferrer">{s.site} ↗</a></td>
+              <td className="pr-2 text-xs text-stone-500">{s.kind_label}</td>
+              <td className="text-right">{s.answers}</td>
+              <td className={cx("text-right", s.missed_in_lost > 0 && "font-semibold text-red-700")}>{s.missed}</td>
+              <td className="pl-3 text-xs text-stone-500">{s.categories.slice(0, 3).join(", ")}</td>
+            </tr>))}</tbody></table>
+        {d.pitch_targets.length > 0 && <More label={`Pitch drafts for ${d.pitch_targets.length} lists that left you out`}>
+          <div className="space-y-3">{d.pitch_targets.slice(0, 5).map((s) => (
+            <div key={s.family}>
+              <p className="text-xs text-stone-500">{s.site}: cited in {s.missed} answer{s.missed === 1 ? "" : "s"} that didn't name you
+                ({s.categories.join(", ")}){s.rivals_named_instead.length ? ` - named instead: ${s.rivals_named_instead.join(", ")}` : ""}. Open the page first: is it a real list you'd want to be on?</p>
+              <Draft r={r} k={s.pitch_key!} title={`Pitch: ${s.pages[0]?.title || s.site}`} kind="text" text={s.pitch || ""} reload={reload} strict
+                note="Find the writer's name and email on their page. You send it from your own email - PlateRank never contacts anyone." />
+            </div>))}</div>
+        </More>}
+      </>}
+    </Card>
+  );
+}
+
+/** What was done (dated) next to what the checks showed - and a directional before/after per published fix. */
+function TimelineCard({ r }: { r: R }) {
+  const [d, setD] = useState<Timeline | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState({ key: "", where: "", url: "", when: "" });
+  const load = useCallback(() => api.get<Timeline>(`/api/restaurants/${r.slug}/timeline`).then(setD).catch((e) => setError(e.message)), [r.slug]);
+  useEffect(() => { if (!r.is_sample) load(); }, [load, r.is_sample]);
+  if (r.is_sample) return null;
+  const approved = d?.publishable || [];
+  async function publish() {
+    setError(null);
+    try { setD(await api.post<Timeline>(`/api/restaurants/${r.slug}/published`, { ...form, url: form.url || null, when: form.when || null })); setForm({ key: "", where: "", url: "", when: "" }); }
+    catch (e) { setError((e as Error).message); }
+  }
+  return (
+    <Card>
+      <h3 className="font-semibold">What you did, and what changed after</h3>
+      <p className="text-sm text-stone-500">Every approval, published fix and check, with its date. When a fix goes live, mark it here - the next check shows the question types before and after.</p>
+      <ErrorNote error={error} />
+      {d?.effects.length ? <ul className="mt-3 space-y-1 text-sm">{d.effects.map((e, i) => (
+        <li key={i} className="rounded-lg bg-stone-50 p-2">{e.status === "compared" ? e.sentence : <><b>{e.action}</b> ({e.at.slice(0, 10)}) - {e.note}</>}</li>))}</ul> : null}
+      <More label="Mark an approved piece as published">
+        {approved.length === 0 ? <p className="text-sm text-stone-500">Approve a draft first (Housekeeping, Social media or Data farming).</p> : (
+          <div className="grid gap-2 sm:grid-cols-2">
+            <select className={inputCls} value={form.key} onChange={(e) => setForm({ ...form, key: e.target.value })}>
+              <option value="">Which approved piece?</option>{approved.map((p) => <option key={p.key} value={p.key}>{p.title}</option>)}</select>
+            <input className={inputCls} placeholder="Where or how (e.g. on the website, emailed to the writer)" value={form.where} onChange={(e) => setForm({ ...form, where: e.target.value })} />
+            <input className={inputCls} placeholder="Link (optional)" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
+            <input className={inputCls} type="date" value={form.when} onChange={(e) => setForm({ ...form, when: e.target.value })} title="When it went live (blank = today)" />
+            <div><Button small disabled={!form.key || !form.where.trim()} onClick={publish}>Mark as published</Button></div>
+          </div>)}
+      </More>
+      {d && <More label={`Log (${d.actions} actions, ${d.checks} checks)`}>
+        {d.events.length === 0 ? <p className="text-sm text-stone-500">Nothing logged yet.</p> :
+          <ul className="space-y-0.5 text-sm">{d.events.slice(0, 60).map((e, i) => (
+            <li key={i} className="flex gap-2"><span className="w-32 shrink-0 text-stone-400">{e.at}</span>
+              <span className={cx("w-20 shrink-0 text-xs", e.by === "PlateRank" ? "text-sky-700" : "text-stone-500")}>{e.by === "PlateRank" ? "PlateRank" : "you"}</span>
+              <span>{e.text}{e.url && <> <a className="text-sky-700" href={e.url} target="_blank" rel="noreferrer">↗</a></>}</span></li>))}</ul>}
+      </More>}
+      <p className="mt-2 text-xs text-stone-400">Directional - AI answers vary run to run, and other things change at the same time.</p>
+    </Card>
+  );
+}
+
+/** Preview of the 7:30am / 1:30pm / 6:30pm email. Built from the to-do list and the log; not sent. */
+function DigestPreview({ r }: { r: R }) {
+  const [slot, setSlot] = useState("morning");
+  const [d, setD] = useState<Digest | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { if (!r.is_sample) api.get<Digest>(`/api/restaurants/${r.slug}/digest?slot=${slot}`).then(setD).catch((e) => setError(e.message)); }, [r.slug, r.is_sample, slot]);
+  if (r.is_sample) return null;
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">Daily email (preview)</h3>
+        <div className="flex gap-1">{[["morning", "7:30am"], ["midday", "1:30pm"], ["evening", "6:30pm"]].map(([k, t]) => (
+          <Button key={k} small kind={slot === k ? "primary" : "ghost"} onClick={() => setSlot(k)}>{t}</Button>))}</div>
+      </div>
+      <ErrorNote error={error} />
+      {d && <>
+        <p className="mt-2 text-sm"><b>Subject:</b> {d.subject}</p>
+        <iframe title="Daily email preview" sandbox="" className="mt-2 h-96 w-full rounded-lg border border-stone-200 bg-white" srcDoc={d.html} />
+        <p className="mt-2 text-xs text-amber-800">{d.send_note} Approve links open {d.base_url}; each works once, for 48 hours, and only after a button press.</p>
+      </>}
+    </Card>
   );
 }

@@ -105,7 +105,7 @@ export type Results = {
   why: {
     ai_says: AiSays;
     gaps: Gap[]; site_gaps: string[]; site_audit: Record<string, { audit: Record<string, unknown>; source: string }>;
-    ai_recommends_instead: { restaurant: string; answers_naming_it: number }[];
+    ai_recommends_instead: { restaurant: string; answers_naming_it: number; also_written_as?: string[] }[];
     competitor_frequency: { restaurant: string; appearances: number; share: number }[];
     sources_ai_used: { domain: string; answers: number }[];
     listings_note: string;
@@ -192,3 +192,18 @@ export type AgentReview = { status: "ok" | "failed"; label: string; verdict: str
   transcript: { agent: string; round: number; text: string; citations: string[]; note?: string }[];
   checklist: { rule: string; level: "hard" | "soft"; result: string; reason: string; cite: string; by: string }[];
   rejected_citations: { agent: string; round: number; id: string }[] };
+
+// ---------------------------------------------------------------- automation core (automation.py)
+export type CitedSite = {
+  site: string; family: string; kind: string; kind_label: string; answers: number; missed: number; missed_in_lost: number;
+  categories: string[]; rivals_named_instead: string[]; pages: { url: string; title: string; answers: number }[];
+  pitch_key: string | null; pitch?: string;
+};
+export type Cited = { basis: string; answers: number; lost_categories: string[]; sites: CitedSite[]; pitch_targets: CitedSite[]; counted: number; note: string };
+export type TimelineEvent = { ts: number; at: string; type: "action" | "check"; kind: string; text: string; by: string; url?: string; key?: string };
+export type Effect = { action: string; at: string; status: "waiting" | "compared"; note?: string; sentence?: string;
+  categories?: { category: string; before: number | null; after: number | null; questions?: number }[] };
+export type Timeline = { events: TimelineEvent[]; effects: Effect[]; checks: number; actions: number; publishable: { key: string; title: string }[];
+  trend: { category: string; points: { at: string; rate: number | null; questions?: number; partial: boolean }[] }[] };
+export type Digest = { slot: string; clock: string; subject: string; text: string; html: string; sent: boolean; send_note: string; base_url: string;
+  approve_links: { key: string; title: string; where: string; url: string }[] };
