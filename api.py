@@ -12,17 +12,19 @@ if not os.getenv("PLATERANK_TESTING"):  # offline checks must never pick up the 
     load_dotenv(Path(__file__).parent / ".env")
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from platerank import evidence, llm, places, pipeline
+from platerank import automation, evidence, llm, places, pipeline
 from platerank.store import list_profiles, save_profile, slugify, load_profile
 from platerank.queries import generate_queries
 from platerank.discovery import suggest_competitors
 from platerank.scrape import read_menu_file, read_menu_from_link
 
 app = FastAPI(title="PlateRank AI")
+app.add_middleware(GZipMiddleware, minimum_size=2000)   # the results bundle is ~300 KB of answer text -> ~50 KB
 WEB = Path(__file__).parent / "web" / "dist"
 
 
@@ -470,6 +472,61 @@ class TodoIn(BaseModel):
 def todo_done(slug: str, body: TodoIn):
     _profile_or_404(slug)
     return pipeline.set_todo_done(slug, body.id, body.done)
+
+
+# ------------------------------------------------------------------ automation core (free, offline)
+@app.get("/api/restaurants/{slug}/cited-sources")
+def cited_sources(slug: str):
+    """Websites the AI answers relied on, ranked; list/guide pages come with a pitch draft."""
+    p = _profile_or_404(slug)
+    out = automation.cited_sources(slug)
+    for s in out["pitch_targets"]:
+        s["pitch"] = automation.pitch_draft(p, s)
+    return out
+
+
+@app.get("/api/restaurants/{slug}/timeline")
+def timeline(slug: str):
+    _profile_or_404(slug)
+    return automation.timeline(slug)
+
+
+class PublishedIn(BaseModel):
+    key: str
+    where: str
+    url: str | None = None
+    when: str | None = None
+    categories: list[str] | None = None
+
+
+@app.post("/api/restaurants/{slug}/published")
+def published(slug: str, body: PublishedIn):
+    """The owner says an approved piece is live now - the start point for 'what did this fix do?'."""
+    _profile_or_404(slug)
+    automation.mark_published(slug, body.key, body.where, body.url, body.categories, body.when)
+    return automation.timeline(slug)
+
+
+@app.get("/api/restaurants/{slug}/digest")
+def digest(slug: str, slot: str = "morning"):
+    """Preview of one daily email. Never sent from here."""
+    _profile_or_404(slug)
+    return automation.digest(slug, slot)
+
+
+@app.get("/approve/{token}", include_in_schema=False)
+def approve_link_page(token: str):
+    """Opening the link only SHOWS the draft (email scanners open links on their own)."""
+    return HTMLResponse(automation.approve_page(token))
+
+
+@app.post("/approve/{token}", include_in_schema=False)
+def approve_link(token: str):
+    try:
+        done = automation.approve_by_link(token)
+    except ValueError as e:      # LinkError, or a draft that still needs a fact
+        return HTMLResponse(automation.approve_page(token, error=str(e)), status_code=400)
+    return HTMLResponse(automation.approve_page(token, done=done))
 
 
 # ------------------------------------------------------------------ frontend
